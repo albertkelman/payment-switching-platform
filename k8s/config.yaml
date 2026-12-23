@@ -1,0 +1,15 @@
+# A separate space in the cluster for this project.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: payment
+---
+# Addresses shared by the API and the worker.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  REDIS_URL: redis://redis:6379/0
+  KAFKA_BOOTSTRAP: kafka:9092
+  BANK_URL: http://bank-simulator:8001

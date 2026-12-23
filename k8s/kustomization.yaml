@@ -1,0 +1,11 @@
+# List of files to install. Use: kubectl apply -k k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: payment
+resources:
+  - config.yaml
+  - redis.yaml
+  - kafka.yaml
+  - bank.yaml
+  - api.yaml
+  - worker.yaml

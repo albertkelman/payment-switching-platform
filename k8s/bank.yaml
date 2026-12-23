@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-simulator
+spec:
+  selector:
+    app: bank-simulator
+  ports:
+    - port: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-simulator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bank-simulator
+  template:
+    metadata:
+      labels:
+        app: bank-simulator
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: bank-simulator
+          image: payment-switch:1.0
+          imagePullPolicy: Never # built on this server
+          command: ["uvicorn", "app.bank:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
+          ports:
+            - containerPort: 8001
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
