@@ -24,10 +24,16 @@ Each entry records what was decided, why, and what was given up.
 
 - **Decision:** Install k3s, a lightweight Kubernetes distribution, on one server.
 - **Why:** The EKS control plane costs USD 0.10 per hour before any server is added. k3s uses the same Kubernetes manifests.
-- **Trade-off:** If the server fails, the whole platform stops. The case study describes the multi-zone version.
+- **Trade-off:** If the server fails, the whole platform stops. Production needs several servers in different zones.
 
 ## 5. Use Terraform for infrastructure
 
 - **Decision:** Create all AWS resources with Terraform.
 - **Why:** The environment can be reviewed, recreated and removed from code. This also reduces the risk of leaving a paid resource behind.
 - **Trade-off:** The state file has to be kept safe and must not be pushed to GitHub.
+
+## 6. Use the Sydney region
+
+- **Decision:** Run the demo in Sydney (`ap-southeast-2`).
+- **Why:** My AWS account was already set up there, and the demo contains no real data.
+- **Trade-off:** A real payment system for Indonesia should run in Jakarta (`ap-southeast-3`), to be closer to users and to follow local data rules.

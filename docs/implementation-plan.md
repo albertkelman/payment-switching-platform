@@ -17,7 +17,7 @@ Build a working payment switch that proves three things:
 
 **Built and tested in this project:** switch API, settlement worker, bank simulator, Redis, Kafka, Kubernetes on one AWS server, dashboards, alerts, load test and cost report.
 
-**Design only:** multi-zone high availability, managed Kafka, disaster recovery and the capacity needed for a large national switch. These are described in the case study and are not deployed.
+**Design only:** multi-zone high availability, managed Kafka, disaster recovery and the capacity needed for a large national switch. These are listed under Limits in the README and are not deployed.
 
 ## Phases and checks
 
