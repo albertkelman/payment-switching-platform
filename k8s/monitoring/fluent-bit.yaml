@@ -1,0 +1,93 @@
+# Fluent Bit reads the log files of the payment pods and sends them to
+# CloudWatch Logs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+data:
+  fluent-bit.yaml: |
+    service:
+      flush: 5
+      log_level: info
+
+    parsers:
+      - name: app_json
+        format: json
+
+    pipeline:
+      inputs:
+        - name: tail
+          path: /var/log/containers/switch-api-*_payment_*.log,/var/log/containers/settlement-worker-*_payment_*.log,/var/log/containers/bank-simulator-*_payment_*.log
+          tag: app
+          multiline.parser: cri
+          read_from_head: true
+          db: /state/positions.db
+
+      # Turn each JSON line into separate fields, so logs can be searched by
+      # transaction_id or severity.
+      filters:
+        - name: parser
+          match: app
+          key_name: log
+          parser: app_json
+
+      outputs:
+        - name: cloudwatch_logs
+          match: app
+          region: ap-southeast-2
+          log_group_name: /payment-switching/app
+          log_stream_name: k3s-server
+          auto_create_group: false
+          retry_limit: 5
+---
+# DaemonSet: one pod on every server.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      # Uses the network of the server, which is the only place where the
+      # permissions of the IAM role are available.
+      hostNetwork: true
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:5.2.2
+          command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/config/fluent-bit.yaml"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: config
+              mountPath: /fluent-bit/config
+            - name: logs
+              mountPath: /var/log
+              readOnly: true
+            - name: state
+              mountPath: /state
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: logs
+          hostPath:
+            path: /var/log
+        - name: state
+          hostPath:
+            path: /var/lib/fluent-bit
+            type: DirectoryOrCreate

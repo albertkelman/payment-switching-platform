@@ -1,0 +1,12 @@
+# Use: kubectl apply -k k8s/monitoring
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: payment
+resources:
+  - prometheus.yaml
+  - grafana.yaml
+  - fluent-bit.yaml
+configMapGenerator:
+  - name: grafana-dashboard
+    files:
+      - dashboard.json
