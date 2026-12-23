@@ -1,46 +1,110 @@
 # Payment Switching Platform
 
-A small-scale payment switch that sits between e-wallets and banks. It prevents duplicate and lost transactions, and makes every transaction traceable.
+A small payment switch that sits between e-wallets and banks. It makes sure a payment is never counted twice and never lost, even when parts of the system fail.
+
+Built with Python, Redis, Kafka, Kubernetes, Terraform and AWS.
 
 > **Learning project.** All companies, accounts and transactions are simulated. No real money or customer data is used.
 
+## Results
+
+| Test on AWS | Approved | Settled | Outcome |
+|---|---|---|---|
+| Heavy traffic for 3 minutes | 53,243 | 53,243 | Kubernetes added API pods, from 2 to 5 |
+| Kafka stopped for 30 seconds during traffic | 18,276 | 18,276 | The system recovered without manual repair |
+
+**Approved** is what the e-wallets were told. **Settled** is what the banks will be paid. The two numbers must always match.
+
+![Dashboard at the end of the load test](docs/images/load-test-dashboard.png)
+
 ## The problem
 
-When an e-wallet does not receive a reply in time, it sends the same transaction again. Without protection, the receiving side can be credited twice. A payment switch also has to keep a reliable record of every transaction, because that record decides how much each institution owes the others.
+When an e-wallet gets no reply in time, it sends the same payment again. Without protection, the shop is credited twice. A payment switch must also keep a complete record, because that record decides how much each institution owes the others.
 
 ## How it works
 
-1. A simulated e-wallet sends a transaction to the switch API.
-2. The API checks the transaction ID in **Redis**. A repeated ID gets the original answer and is not processed again.
-3. The API forwards the transaction to a simulated bank.
-4. The API writes the result to **Kafka** and replies to the e-wallet.
-5. A worker reads from Kafka and calculates settlement between institutions.
+```mermaid
+flowchart LR
+    W[E-wallet] -->|1. Send payment| A[Switch API<br/>2 to 5 pods]
+    A <-->|2. Seen this ID before?| R[(Redis)]
+    A <-->|3. Credit the shop| B[Bank simulator]
+    A -->|4. Record| K[[Kafka]]
+    K -->|5. Read| S[Settlement worker]
+    S -->|6. Add to total| R
+```
 
-## Technology
-
-| Area | Tool |
+| Question | Answer |
 |---|---|
-| Application | Python |
-| Duplicate protection | Redis |
-| Event streaming | Kafka |
-| Containers | Docker, Kubernetes (k3s) |
-| Cloud | AWS |
-| Infrastructure as code | Terraform |
-| Monitoring and logging | Prometheus, Grafana, CloudWatch |
+| The same payment arrives twice? | Redis recognises the ID. The first answer is returned and nothing is processed again. |
+| The settlement worker stops? | Payments wait in Kafka until the worker is back. |
+| Kafka stops? | The API stops approving and asks the e-wallet to retry. It never reports a payment as approved before it is recorded. |
+| An API pod stops? | The other pod keeps serving, and Kubernetes starts a replacement. |
 
-## Progress
+## Infrastructure
 
-| Phase | Scope | Status |
-|---|---|---|
-| 0 | Planning | In progress |
-| 1 | Local application | Not started |
-| 2 | AWS infrastructure | Not started |
-| 3 | Kubernetes deployment | Not started |
-| 4 | Monitoring and logging | Not started |
-| 5 | Load and failure testing | Not started |
-| 6 | Cost report and documentation | Not started |
+Everything on AWS is created with Terraform in `infra/`:
+
+- **One EC2 server** in its own VPC, running Kubernetes (k3s)
+- **No open inbound ports.** Access goes through AWS Session Manager instead of SSH
+- **An IAM role with two managed policies**, so no access keys are stored on the server
+- **Encrypted disk**, and tags on every resource for cost tracking
+- **A budget of USD 20** with email alerts at 50% and 100%, based on usage before credits
+
+## Monitoring
+
+| Need | Tool |
+|---|---|
+| Is something wrong? | Email alert from CloudWatch |
+| How serious is it? | Grafana dashboard with Prometheus metrics |
+| What happened to one payment? | CloudWatch Logs, searched by transaction ID |
+
+One payment, followed through every service. The repeated request is ignored:
+
+![Log entries of one payment](docs/images/trace-one-transaction.png)
+
+## What happened when Kafka stopped
+
+![Test result with Kafka stopped](docs/images/kafka-outage-result.png)
+
+- Approvals stopped for about one minute: 30 seconds of outage, and about 30 seconds until Kafka and the API were ready again.
+- The settlement worker restarted once. Nothing was lost, because it saves the amount before it marks the event as read.
+- Some requests still needed a retry after the recovery. The cause is not known yet and is the next thing to investigate.
+
+## Limits
+
+- **One server.** If it fails, everything stops. Production needs several servers in different zones.
+- **One Kafka broker and one Redis instance.** Production needs replicas of both.
+- **CPU was the limit.** Going from 2 to 5 pods raised throughput only from about 270 to 305 payments per second, because all pods, and the load test itself, shared 2 CPUs.
+- **Redis is not a permanent ledger.** A real switch also needs a database with a unique transaction ID.
+
+## Run it on your computer
+
+You need Docker.
+
+```bash
+docker compose build
+docker compose up -d
+docker compose run --rm tests
+```
+
+The tests cover repeated payments, changed amounts, late bank replies, declined payments and simultaneous copies.
+
+## Repository
+
+| Folder | Content |
+|---|---|
+| `app/` | API, bank simulator and settlement worker |
+| `tests/` | End-to-end tests and the load test |
+| `infra/` | Terraform for AWS |
+| `k8s/` | Kubernetes manifests, with monitoring in `k8s/monitoring/` |
+| `docs/` | Plan, decisions and runbook |
 
 ## Documentation
 
 - [Implementation plan](docs/implementation-plan.md)
-- [Decision log](docs/decision-log.md)
+- [Decision log](docs/decision-log.md): why each tool was chosen, and what was given up
+- [Runbook](docs/runbook.md): what to do when an alert arrives
+
+## About this project
+
+I built this to learn how payment infrastructure runs on the cloud. An AI assistant helped me write the code. I ran every step and every test myself, and made sure I understood each one before moving on.
