@@ -17,6 +17,8 @@ Built with Python, Redis, Kafka, Kubernetes, Terraform and AWS.
 
 ![Dashboard at the end of the load test](docs/images/load-test-dashboard.png)
 
+The dashboard counts every payment since the system started, so it also includes 310 payments from earlier tests (53,243 + 310 = 53,553).
+
 ## Case study
 
 NusaSwitch is a company I made up for this project. It connects banks and e-wallets, so a customer of one can pay a shop that uses another. On paydays it gets much busier than usual, and that is when its problems show up.
